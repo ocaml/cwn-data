@@ -1,0 +1,374 @@
+#+OPTIONS: ^:nil
+#+OPTIONS: html-postamble:nil
+#+OPTIONS: num:nil
+#+OPTIONS: toc:nil
+#+OPTIONS: author:nil
+#+HTML_HEAD: <style type="text/css">#table-of-contents h2 { display: none } .title { display: none } .authorname { text-align: right }</style>
+#+HTML_HEAD: <style type="text/css">.outline-2 {border-top: 1px solid black;}</style>
+#+TITLE: OCaml Weekly News
+[[https://alan.petitepomme.net/cwn/2026.12.22.html][Previous Week]] [[https://alan.petitepomme.net/cwn/index.html][Up]] [[https://alan.petitepomme.net/cwn/2027.01.05.html][Next Week]]
+
+Hello
+
+Here is the latest OCaml Weekly News, for the week of December 22 to 29, 2026.
+
+#+TOC: headlines 1
+
+
+* OSEC-2026-27: cohttp_static_handler: Absolute-form path traversal
+:PROPERTIES:
+:CUSTOM_ID: 1
+:END:
+** Hannes Mehnert announced
+
+
+Dear everyone,
+
+a new advisory was published for cohttp_static_handler. Below is the 
+advisory, you can as well find it at 
+https://github.com/ocaml/security-advisories and 
+https://osv.dev/list?q=&ecosystem=opam
+
+Best,
+
+Hannes
+
+#+begin_example
+id: OSEC-2026-27
+modified: "2026-12-23T17:30:00Z"
+published: "2026-12-23T17:30:00Z"
+severity: 
+"CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/S:N/AU:Y/R:A/V:D/RE:M"
+severity_score: "8.7 / High"
+affected: "cohttp_static_handler" {< "v0.17.1"}
+events: [
+   [
+     git "https://github.com/janestreet/cohttp_static_handler" [
+       [fixed "e18f38b7de016e25c62ab8c85ab7bd5e63934533"]
+     ]
+   ]
+]
+credits: [
+   [reporter "Sapphire Livingstone"]
+   [coordinator "Sapphire Livingstone"]
+   [remediation_developer "Sapphire Livingstone"]
+]
+cwe: [ CWE-22 ]
+affected_bindings: [ "Cohttp_static_handler.directory_handler" ]
+#+end_example
+
+*Absolute-form path traversal in cohttp_static_handler*
+
+~Cohttp_static_handler.directory_handler~ obtains the request path 
+through ~Cohttp.Request.uri~ and joins it directly onto the configured 
+document root. Origin-form request targets are normalized by 
+~Uri.resolve~, but absolute-form targets are returned without 
+dot-segment normalization.
+
+POC:
+
+#+begin_src shell
+curl -sk --path-as-is --request-target '
+http://example.test/../../../../etc/passwd' -H 'Host: example.test' '
+https://example.test/'
+#+end_src
+
+Which creates the following request (note how the request target 
+contains the hostname, not just the path):
+
+#+begin_example
+GET http://example.test/../../../../etc/passwd HTTP/1.1
+
+Host: example.test
+#+end_example
+
+This request leaves the ~..~ components intact after Uri.resolve, 
+allowing the filesystem lookup to escape the document root. Normal 
+browser-style origin-form requests do not reproduce the issue.
+
+*** Timeline
+
+- 2026-09-15 reported to security@ocaml.org
+- 2026-12-21 release of version 0.17.1
+      
+
+
+
+* dartea and teagent: an Elm compiler and a sandboxed Elm interpreter in OCaml
+:PROPERTIES:
+:CUSTOM_ID: 2
+:END:
+Archive: https://discuss.ocaml.org/t/ann-dartea-and-teagent-an-elm-compiler-and-a-sandboxed-elm-interpreter-in-ocaml/19061/1
+
+** John G announced
+
+
+In 2023, I started to write an Elm compiler in OCaml. I only wanted to learn new things. I had no big plan.
+
+Three years later, that project compiles the user interface of my own IDE.
+
+A short timeline:
+
+- 2016 to 2019: TypeScript and JavaScript at work.
+- 2017 to 2018: I learned Elm and ReasonML. My interest in functional programming started there.
+- 2019 to now: OCaml at work.
+
+The part I most want to discuss is teagent, an Elm interpreter in OCaml that lets a server safely run untrusted Elm code.
+
+*** dartea
+
+I started dartea in 2023 and wrote the first code by hand, with no LLMs.
+
+My main goals were:
+
+- Hindley-Milner type inference
+- row polymorphism
+- pattern matching compilation
+- exhaustiveness checking
+
+I spent one hard month on one short paper by Luc Maranget: Compiling Pattern Matching to Good Decision Trees. My [[https://github.com/jongleb/dartea/commit/498b138c19fd9c3b44d0af64b65cb967acb74e2e][first implementation]] of the algorithm is still on GitHub.
+
+I made one bad choice at the start. I used ~ocamllex~ and Menhir, an LR(1) parser generator, for Elm. Elm has an indentation-sensitive grammar, and parser combinators would have saved me a lot of pain.
+
+What works now is a layout pass between the lexer and the parser. It keeps a stack of scopes (~let~, ~case~, ~if~, and others) and inserts virtual ~INDENT~ and ~DEDENT~ tokens. QCheck property tests check it on generated programs: for example, blank lines and comments must not change the layout.
+
+At the end of 2024, type inference and a first version of exhaustiveness checking worked. I learned what I wanted to learn, so I stopped in early 2025, before code generation.
+
+In October 2025, I came back to dartea and let LLMs write more of the code. In January 2026, dartea got its first JavaScript code generator.
+
+Some implementation choices:
+
+- ES modules as the compilation target
+- dead code elimination across modules and packages
+- effect runtime on modern async JS APIs
+- direct DOM updates, without a virtual DOM
+
+The static part of a view becomes a DOM template. It is created once and then cloned. Dynamic parts become holes with direct links to DOM nodes. Elm values are immutable, so "did it change?" is one reference check.
+
+Now dartea compiles the original Elm TodoMVC with no changes to the code. What is still missing is ~Process~ and ~elm-explorations/markdown~, and packages with kernel code only work if I port them.
+
+My handwritten code from 2023 and 2024 is still in the lexer, the parser, the AST, and the early tests. Most of the rest was written with LLMs in 2025 and 2026.
+
+GitHub: https://github.com/jongleb/dartea
+
+*** teagent
+
+In November 2026, I started teagent.
+
+In the usual agent loop, an LLM calls tools one by one. I wanted the LLM to write one typed Elm program for the whole task, and I wanted to run that program directly inside my OCaml server.
+
+Since dartea already gave me a parser, a type checker, and a typed IR in OCaml, I wrote an OCaml interpreter for that IR instead of generating JavaScript.
+
+You can run this interpreter on a production OCaml node and not worry that bad code from an LLM will break the server:
+
+- User code is pure Elm, with no FFI and no access to ~Elm.Kernel~ (Elm's internal JS bindings).
+- Before compiling a program, the OCaml host gives it a table of allowed modules and functions. If the program uses anything outside this table, it does not compile.
+- Effects are just data. A program returns a ~Task~ (or ~Cmd~ and ~Sub~ in a long-lived program), which evaluates to an OCaml ADT (~Value.task~) describing the effect tree. The OCaml host walks this tree and decides what to run.
+- Every call into ~Interp~ runs with a step budget and a byte limit (~Interp.load ~budget ~space~), and returns ~(Value.t, [> `Interp of Interp.error \]) result~. An endless loop stops with ~Error (`Interp Budget_exhausted)~, a large allocation stops with ~Error (`Interp (Too_large ...))~, and a runtime crash like ~modBy 0~returns~Error (`Interp (Crashed ...))~. None of them can hang a worker or raise an uncaught exception in the server.
+
+A long-lived program in Elm looks like this (shortened):
+
+#+begin_src elm
+main : Live.Program Model Msg (List View)
+main =
+    Live.program
+        { init = ( { count = 0 }, Live.perform Loaded (Agent.succeed 40) )
+        , update = update
+        , view = view
+        , subscriptions = \_ -> Live.listen "agents" Heard
+        }
+#+end_src
+
+GitHub: https://github.com/jongleb/teagent
+
+*** A couple of weeks later: TeaIDE
+
+A couple of weeks later, I started TeaIDE. The name plays on "The Elm Architecture" (TEA).
+
+I wanted an environment where agents can write small Elm applications and run them next to my code.
+
+For example, I asked for a widget with the error rate and p95 latency of my service. It reads data through the Grafana MCP server. I gave permission for this server one time, when I connected it.
+
+These applications are type-checked by dartea and interpreted by teagent.
+
+https://teaide.dev
+      
+
+
+
+* ocaml-playground: a full OCaml IDE in the browser, opam included
+:PROPERTIES:
+:CUSTOM_ID: 3
+:END:
+Archive: https://discuss.ocaml.org/t/ann-ocaml-playground-a-full-ocaml-ide-in-the-browser-opam-included/19067/1
+
+** Réda Boudrouss announced
+
+
+Hi everyone, and merry (late) Christmas! 🎄
+
+At first, I just wanted to see how far I could push [[https://github.com/rboudrouss/ocaml-emcc][ocaml-emcc]] (a tool that compiles OCaml projects and their C dependencies to WebAssembly). And I was surprised to see how well it works, and I ended up with a complete OCaml IDE running in the browser: *https://ocaml.rboud.com/*
+
+Everything is on the client, the compiler, the toplevel, dune, ocaml-lsp, a POSIX shell, an ~opam~ that builds packages from source, and even clang are compiled to WebAssembly and run in the page.
+
+Not every opam package works, of course, but a good share does. Packages written entirely in OCaml with no dependency on a C library, should just work, and some with C stubs build too (zarith, camlzip, sqlite3…).
+
+I think it can be really useful for:
+
+- *sharing snippets* that depend on an opam library: the link carries the code and its libraries, which get installed for whoever opens it,
+- *teaching*: nothing to install, it works offline after the first visit, and students get a real dune and opam setup.
+
+A few links to try:
+
+- OCaml 5 effect handlers: [[https://ocaml.rboud.com/?example=effects][https://ocaml.rboud.com/?example=effects]]
+- A library with C stubs compiled in the page: [[https://ocaml.rboud.com/?example=cstubs][https://ocaml.rboud.com/?example=cstubs]]
+- Install zarith on load: [[https://ocaml.rboud.com/?pkg=zarith][https://ocaml.rboud.com/?pkg=zarith]]
+- Open any GitHub repository: ~https://ocaml.rboud.com/?open=owner/repo~
+      
+
+
+
+* Gendarme 1.0.0
+:PROPERTIES:
+:CUSTOM_ID: 4
+:END:
+Archive: https://discuss.ocaml.org/t/ann-gendarme-1-0-0/19069/1
+
+** Benjamin Somers announced
+
+
+Hi everyone,
+
+More than a year after [[https://discuss.ocaml.org/t/ann-gendarme-a-modular-marshalling-library/17551][my initial post]], I’m happy to announce that the first major release of [[https://opam.ocaml.org/packages/gendarme/][Gendarme]] is now available. As the project isn’t very well known, here’s a brief overview.
+
+*** What is Gendarme?
+
+Gendarme (deliberately bad French translation for *Marshal*) is a PPX-heavy marshalling library for OCaml based on type witnesses and inspired by Golang struct tags. Annotating a type ~t~ with ~[@@marshal]~ generates a witness of the same name ~t : t Gendarme.ty~ which can then be used to marshal and unmarshal values in a variety of formats (currently CBOR, CSV, JSON, MessagePack, S-Expressions, TOML and YAML). This enables applications to project their configuration space into formats users are familiar with (and which they can choose), interoperate with external services (web interfaces, embedded systems), or simply save and restore runtime data (on disk, in a document database, in Irmin), at very low cost for developers.
+
+Gendarme is also very easy to extend as its types are extensible and writing a complete encoder takes fewer than 50 lines of mostly pattern-matching code. Its very irregular development cycles are directed by the requirements I have in my projects, but I always read suggestions carefully. If your project could benefit from easy-to-setup multi-format (un)marshalling, don’t hesitate to give Gendarme a try! I’d sure love to see how far you push it :)
+
+*** Examples
+
+I recommend you to head over to [[https://github.com/bensmrs/gendarme/blob/main/README.md][the project’s README]] to get familiar with Gendarme.
+
+*Handling configuration*
+#+begin_src ocaml
+type config = { interface: string option [@tag_name "listen"]; data_path: string; secret: string [@tag []] } [@@marshal { tag = [json; yaml]; omit_default }]
+#+end_src
+
+This defines a record type ~config~ with 3 fields: ~interface~, marshalled as a field ~listen~, ~data_path~, marshalled as is, and ~secret~, hidden in its marshalled representations. The witness allows marshalling values of this type to JSON and YAML (records require encoders to be explicitly named), and values equal to their defaults (their types’ natural zeroes, in order, ~None~, ~""~ and ~""~) are ignored.
+
+#+begin_src ocaml
+let v = { interface = None; data_path = "/var/lib/my-app"; secret = "MY_SECRET" }
+let json = [%encode.Json] ~v config
+(* {"data_path":"/var/lib/my-app"} *)
+let v = [%decode.Yaml] ~v:"listen: '127.0.0.1:8080'\ndata_path: '/var/lib/my-app'" config
+(* {interface = Some "127.0.0.1:8080"; data_path = "/var/lib/my-app"; secret = ""} *)
+#+end_src
+
+*Switching formats*
+#+begin_src ocaml
+type point = { x: int; y: int } [@@marshal { tag = [json; sexp] }]
+#+end_src
+
+This defines a type ~point~ and defines a witness allowing its values to be marshalled to JSON and S-Expressions (records require encoders to be explicitly named).
+
+#+begin_src ocaml
+type shape = Segment of point * point | Triangle of point * point * point [@@marshal { format = unboxed }]
+#+end_src
+
+This defines a type ~shape~ describing segments and triangles, and a witness allowing to marshal its values, unboxed (without the constructor names).
+
+#+begin_src ocaml
+let v = {|[[{"x":1,"y":0},{"x":0,"y":1}],[{"x":0,"y":0},{"x":1,"y":0},{"x":1,"y":1}]]|}
+let decoded = [%decode.Json] ~v Gendarme.(list shape)
+(* [Segment ({x = 1; y = 0}, {x = 0; y = 1}); Triangle ({x = 0; y = 0}, {x = 1; y = 0}, {x = 1; y = 1})] *)
+let v = [%transcode Json => Sexp] ~v Gendarme.(list shape)
+(* ((((x 1)(y 0))((x 0)(y 1)))(((x 0)(y 0))((x 1)(y 0))((x 1)(y 1)))) *)
+let v = [%transcode Json <= Sexp] ~v Gendarme.(list shape)
+(* [[{"x":1,"y":0},{"x":0,"y":1}],[{"x":0,"y":0},{"x":1,"y":0},{"x":1,"y":1}]] *)
+#+end_src
+
+Obviously Gendarme has grown into quite a heavy beast of its own, with plenty of customization options, and I’m not the best placed to judge its ease of use (it’s simple for me, I’m using it in almost all my projects requiring some kind of data export, but I’m not aware of any adoption in big projects that are not mine). Feedback is greatly appreciated!
+      
+
+
+
+* Title: One-to-one OCaml tutoring for spring courses and self-learners
+:PROPERTIES:
+:CUSTOM_ID: 5
+:END:
+Archive: https://discuss.ocaml.org/t/title-one-to-one-ocaml-tutoring-for-spring-courses-and-self-learners/19077/1
+
+** Adith nk announced
+
+
+Hi everyone,
+
+I'm Adith, an OCaml tutor and contributor based in India. With spring courses starting, I have places open for one-to-one students.
+
+*Who this is for*
+
+- University students taking a course that uses OCaml
+- Developers moving to OCaml from Python, Java or C++
+- Self-learners who are stuck on a topic or want regular feedback
+
+*What I can help with*
+
+- Recursion, folds and higher-order functions
+- Pattern matching, variants and options
+- Modules and signatures
+- Reading type errors and compiler warnings
+- Setting up a small project with dune
+
+*How it works*
+
+We start with a free 15-minute call about what you're learning and where you're stuck. Regular sessions are online and last 60 minutes. I explain the idea first, then we work through practice problems I write for you, and you write the code.
+
+I don't look at graded homework, projects or exams. I teach the concept on separate examples, so you stay within your course's rules.
+
+*About me*
+
+I've taught students from the University of Pennsylvania and the Colorado School of Mines,  I've also had contributions merged into ocaml/ocaml, including a small toplevel fix (https://github.com/ocaml/ocaml/pull/15446) and documentation corrections.
+
+I'm still early in my own OCaml career, so I'm the best fit for beginner and lower-intermediate topics. If you need something beyond my experience, I'll tell you on the first call.
+
+*Price*
+
+- First call: free, 15 minutes
+- Single session: 25 USD for 60 minutes
+- Four sessions: 90 USD
+
+*Times*
+
+My evening slots suit mornings in the US and afternoons in Europe. I also have some slots that suit US evenings.
+
+*Book or ask a question*
+
+Pick a time here: https://calendly.com/adithnk07/30min
+Or send me a message with what you're learning and one thing that confuses you.
+
+*Also: OCaml Jobs*
+
+I run a free site that collects jobs and internships in OCaml, compilers and formal methods, each linked to its original source: https://ocaml-agent.pages.dev/
+
+If you know of a role that's missing, or a listing that's out of date, please tell me.
+
+Thanks for reading,
+Adith
+      
+
+
+
+* Old CWN
+:PROPERTIES:
+:UNNUMBERED: t
+:END:
+
+If you happen to miss a CWN, you can [[mailto:alan.schmitt@polytechnique.org][send me a message]] and I'll mail it to you, or go take a look at [[https://alan.petitepomme.net/cwn/][the archive]] or the [[https://alan.petitepomme.net/cwn/cwn.rss][RSS feed of the archives]].
+
+If you also wish to receive it every week by mail, you may subscribe to the [[https://sympa.inria.fr/sympa/info/caml-list][caml-list]].
+
+#+BEGIN_authorname
+[[https://alan.petitepomme.net/][Alan Schmitt]]
+#+END_authorname
